@@ -7,3 +7,4 @@ venv/
 *.ncu-rep
 wandb/
 .DS_Store
+.venv/
