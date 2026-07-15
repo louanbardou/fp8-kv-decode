@@ -23,7 +23,10 @@
 # wrong and would've wasted a GPU-hour on the wrong hardware.
 
 set -euo pipefail
-cd "$(dirname "$0")/../.."  # repo root (fp8-kv-decode/)
+# not "cd $(dirname $0)/../.." -- slurm runs the script from a spool copy,
+# so $0 doesn't reliably point at the submitted file. SLURM_SUBMIT_DIR is
+# the right way to get back to where `sbatch` was actually invoked from.
+cd "${SLURM_SUBMIT_DIR:?SLURM_SUBMIT_DIR not set, was this run outside sbatch?}"
 
 mkdir -p bench/slurm/logs bench/results
 
