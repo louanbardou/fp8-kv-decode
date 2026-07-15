@@ -30,18 +30,41 @@ cd "${SLURM_SUBMIT_DIR:?SLURM_SUBMIT_DIR not set, was this run outside sbatch?}"
 
 mkdir -p bench/slurm/logs bench/results
 
+# no internet on compute nodes -- this isn't optional. Without these, vllm
+# tries to phone home to stats.vllm.ai and huggingface_hub/transformers try
+# to hit the Hub API to check the local model cache is up to date, even
+# though the model is already sitting right here on disk. Found out the
+# hard way that "the files are local" doesn't mean "it won't try the network".
+export VLLM_NO_USAGE_STATS=1
+export VLLM_DO_NOT_TRACK=1
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+
+# compute nodes on this cluster have no outbound internet at all (confirmed
+# the hard way -- pip install from PyPI just hangs on "Network is unreachable").
+# wheels/ is a local mirror I built on my laptop (which does have internet)
+# and rsynced over: pip download --platform manylinux_2_28/2_31/2_34_x86_64
+# etc for every glibc tag this cluster's Rocky/RHEL9 (glibc 2.34) can run,
+# --python-version 311, --only-binary=:all:. Several packages needed to be
+# named explicitly instead of via extras (blake3, llguidance, the whole
+# cuda-toolkit[cublas,cusolver,...] cluster) because their PEP 508 markers
+# like `sys_platform == "linux"` get evaluated against MY laptop (darwin)
+# during a cross-platform pip download, not the target -- so extras-gated
+# deps silently vanish unless named directly on the command line.
 if [ ! -d .venv ]; then
     python3.11 -m venv .venv
 fi
 source .venv/bin/activate
-pip install -q --upgrade pip
-pip install -q vllm transformers
+pip install -q --no-index --find-links=wheels/ --upgrade pip
+pip install -q --no-index --find-links=wheels/ vllm==0.25.1 transformers
 
 echo "=== environment ==="
 python -c "import torch, vllm; print('torch', torch.__version__); print('vllm', vllm.__version__); print('cuda available', torch.cuda.is_available()); print('gpu', torch.cuda.get_device_name(0))"
 nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv
 
-MODEL="Qwen/Qwen2.5-7B-Instruct-1M"
+# local path, not the HF hub id -- no internet to resolve "Qwen/..." on the
+# compute node, so the weights were downloaded on my laptop and rsynced here.
+MODEL="models/Qwen2.5-7B-Instruct-1M"
 
 echo "=== running triton-backend check ==="
 python bench/run_accuracy_sweep.py \
