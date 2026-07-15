@@ -1,0 +1,1 @@
+2026-07-14 — starting this. Goal: reproduce the FP8 KV-cache accuracy regression vLLM's own blog post documents (91% -> 13% on needle-in-a-haystack at long context), then fix it with two-level FP32 accumulation and try to get it upstream. Forked vllm-project/vllm today. Reading the attention backends before writing anything.
