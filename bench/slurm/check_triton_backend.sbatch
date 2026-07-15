@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=fp8kv-triton-check
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:nvidia_h100_nvl:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
 #SBATCH --time=00:45:00
@@ -14,6 +14,13 @@
 # 91% -> 13% accuracy cliff at long context? Small trial count on purpose --
 # this is a yes/no check, not the full sweep. If it says "yes there's a bug
 # here too", we come back and run the real sweep with more trials/depths.
+#
+# gres is pinned to nvidia_h100_nvl specifically, not just gpu:1 -- this
+# cluster's `gpu` partition mixes H100 NVL, L40S and RTX Pro 6000 nodes, and
+# a plain gpu:1 request can land on any of them. The bug we're chasing is
+# Hopper-specific (WGMMA internal accumulator precision), so anything but an
+# H100 would silently make the result meaningless. First submission had this
+# wrong and would've wasted a GPU-hour on the wrong hardware.
 
 set -euo pipefail
 cd "$(dirname "$0")/../.."  # repo root (fp8-kv-decode/)
