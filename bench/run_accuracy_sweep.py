@@ -76,6 +76,15 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--gpu-memory-utilization", type=float, default=0.90)
     p.add_argument("--tensor-parallel-size", type=int, default=1)
+    p.add_argument(
+        "--attention-backend",
+        default=None,
+        help=(
+            "force a specific backend via AttentionConfig.backend, e.g. TRITON_ATTN "
+            "or FLASH_ATTN. Left as None (auto) vLLM will likely pick FA3 on Hopper, "
+            "which is not what we want to test here."
+        ),
+    )
     p.add_argument("--output", type=Path, default=Path("bench/results/accuracy_sweep.csv"))
     p.add_argument(
         "--max-model-len-buffer",
@@ -114,20 +123,26 @@ def main() -> None:
         if write_header:
             writer.writerow(
                 [
-                    "timestamp_utc", "model", "gpu", "vllm_commit",
+                    "timestamp_utc", "model", "gpu", "vllm_commit", "attention_backend",
                     "kv_cache_dtype", "context_length", "depth", "trial",
                     "correct", "latency_s",
                 ]
             )
+
+        llm_kwargs = dict(
+            max_model_len=max_context + args.max_model_len_buffer,
+            gpu_memory_utilization=args.gpu_memory_utilization,
+            tensor_parallel_size=args.tensor_parallel_size,
+        )
+        if args.attention_backend:
+            llm_kwargs["attention_config"] = {"backend": args.attention_backend}
 
         for kv_dtype in args.kv_cache_dtypes:
             print(f"[{kv_dtype}] loading model (this is the slow part)...")
             llm = LLM(
                 model=args.model,
                 kv_cache_dtype=kv_dtype,
-                max_model_len=max_context + args.max_model_len_buffer,
-                gpu_memory_utilization=args.gpu_memory_utilization,
-                tensor_parallel_size=args.tensor_parallel_size,
+                **llm_kwargs,
             )
 
             for context_length in args.context_lengths:
@@ -153,7 +168,7 @@ def main() -> None:
                         writer.writerow(
                             [
                                 datetime.now(timezone.utc).isoformat(),
-                                args.model, gpu, vllm_commit,
+                                args.model, gpu, vllm_commit, args.attention_backend or "auto",
                                 kv_dtype, context_length, depth, trial,
                                 int(correct), f"{latency_s:.3f}",
                             ]
